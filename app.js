@@ -146,6 +146,35 @@ function removeItem(it) {
 // 全角半角・大文字小文字・前後の空白の違いは同じ名前とみなす
 const sameKey = (title) => title.normalize('NFKC').trim().toLowerCase();
 
+// ---------- まとめて追加 ----------
+// 「、」やカンマで区切る。数字の中のカンマ（1,000 など）では区切らない
+const splitTitles = (text) => text
+  .replace(/([0-9０-９])[,，](?=[0-9０-９])/g, '$1\u0000')
+  .split(/[、，,\n]/)
+  .map((t) => t.replace(/\u0000/g, ',').trim())
+  .filter(Boolean);
+
+// 未チェックに同じ名前があるもの（入力内の重複も含む）は追加せず、お知らせする
+function addTitles(listId, titles) {
+  const have = new Set(items.filter((i) => !i.done && i.listId === listId).map((i) => sameKey(i.title)));
+  const now = Date.now();
+  const skipped = [];
+  let n = 0;
+  titles.forEach((title) => {
+    const key = sameKey(title);
+    if (have.has(key)) { skipped.push(title); return; }
+    have.add(key);
+    store.addItem(listId, title, null, now + n++);
+  });
+  if (!skipped.length) return;
+  deleted = [];
+  showToast(
+    skipped.length > 1 ? skipped.length + '件はもう入っています' : '「' + short(skipped[0]) + '」はもう入っています',
+    'それでも追加',
+    () => { const t = Date.now(); skipped.forEach((title, i) => store.addItem(listId, title, null, t + i)); },
+  );
+}
+
 // ---------- 部品 ----------
 function el(tag, className, text) {
   const e = document.createElement(tag);
@@ -235,7 +264,8 @@ function dateField(label, ms) {
 // ---------- 項目の編集 ----------
 function openItemEditor(it) {
   const cats = categoriesOf(lists.find((l) => l.id === it.listId));
-  const { sh, close } = makeSheet('項目を編集');
+  let unsubPresets = null;
+  const { sh, close } = makeSheet('項目を編集', { onClose: () => unsubPresets && unsubPresets() });
 
   const title = textInput(it.title, '内容');
   sh.append(el('span', 'f', '内容'), title);
@@ -250,6 +280,28 @@ function openItemEditor(it) {
   sh.appendChild(created.wrap);
   const checked = it.done ? dateField('チェックした日', it.checkedAt) : null;
   if (checked) sh.appendChild(checked.wrap);
+
+  // 定番に追加（今の内容欄とカテゴリで登録する）
+  const toPreset = el('button', 'btn', '定番に追加');
+  let known = null; // 定番の名前。読み込むまで押せない
+  const syncPreset = () => {
+    const t = title.value.trim();
+    const has = !!known && known.has(sameKey(t));
+    toPreset.textContent = has ? '定番に登録済み' : '定番に追加';
+    toPreset.disabled = !known || !t || has;
+  };
+  title.addEventListener('input', syncPreset);
+  toPreset.addEventListener('click', () => {
+    store.addPreset(it.listId, title.value.trim(), picker ? picker.value() : null);
+    known.add(sameKey(title.value));
+    syncPreset();
+  });
+  syncPreset();
+  sh.appendChild(toPreset);
+  unsubPresets = store.subscribePresets(it.listId, (arr) => {
+    known = new Set(arr.map((p) => sameKey(p.title)));
+    syncPreset();
+  });
 
   const save = el('button', 'btn primary', '保存');
   save.addEventListener('click', () => {
@@ -775,14 +827,7 @@ async function init() {
     const title = input.value.trim();
     if (!ready || !title || !activeId) return;
     input.value = '';
-    const listId = activeId;
-    if (items.some((i) => !i.done && i.listId === listId && sameKey(i.title) === sameKey(title))) {
-      deleted = [];
-      showToast('「' + short(title) + '」はもう入っています', 'それでも追加', () => store.addItem(listId, title));
-      input.focus();
-      return;
-    }
-    await store.addItem(listId, title);
+    addTitles(activeId, splitTitles(title));
     input.focus(); // 続けて入力できるよう、キーボードを出したままにする
     $('items').scrollTop = 0;
   });

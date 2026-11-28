@@ -208,7 +208,8 @@ export function subscribeItems(listId, cb) {
     cb(arr);
   });
 }
-export async function addItem(listId, title, category = null) {
+// createdAt は、まとめて追加するとき入力順に並ぶようにずらして渡す
+export async function addItem(listId, title, category = null, createdAt = Date.now()) {
   send(setDoc(doc(col('items')), {
     listId,
     title: title.trim(),
@@ -216,7 +217,7 @@ export async function addItem(listId, title, category = null) {
     done: false,
     addedBy: getUser() || '',
     checkedBy: null,
-    createdAt: Date.now(),
+    createdAt,
     checkedAt: null,
   }));
 }
