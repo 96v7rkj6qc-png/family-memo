@@ -576,8 +576,23 @@ function renderTabs() {
   if (on) on.scrollIntoView({ block: 'nearest' });
 }
 
-function itemRow(it) {
-  const row = el('div', 'item' + (it.done ? ' done' : ''));
+// チェックする前の途中の状態。チェックは「買った・受け取った」
+const STATUSES = [
+  { id: 'cart', button: 'カート', head: 'カートに入れた（まだ買っていない）', action: 'カートに入れた' },
+  { id: 'order', button: '注文', head: '注文した（まだ届いていない）', action: '注文した' },
+];
+const statusOf = (it) => (!it.done && STATUSES.some((s) => s.id === it.status) ? it.status : null);
+
+function statusButton(label, ariaLabel, onClick) {
+  const b = el('button', 'st-btn', label);
+  b.setAttribute('aria-label', ariaLabel);
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function itemRow(it, cats = []) {
+  const status = statusOf(it);
+  const row = el('div', 'item' + (it.done ? ' done' : '') + (status ? ' is-' + status : ''));
 
   const chkBtn = el('button', 'chk-btn');
   chkBtn.setAttribute('role', 'checkbox');
@@ -588,9 +603,15 @@ function itemRow(it) {
 
   const body = el('button', 'body');
   const added = [shortDate(it.createdAt), it.addedBy].filter(Boolean).join(' ');
-  const meta = it.done
-    ? '追加 ' + added + (it.checkedAt ? ' ・ 完了 ' + [shortDate(it.checkedAt), it.checkedBy].filter(Boolean).join(' ') : '')
-    : added;
+  let meta = added;
+  if (it.done) {
+    meta = '追加 ' + added + (it.checkedAt ? ' ・ 完了 ' + [shortDate(it.checkedAt), it.checkedBy].filter(Boolean).join(' ') : '');
+  } else if (status) {
+    // カテゴリの見出しから外れるので、ここにカテゴリ名を出す
+    const cat = cats.find((c) => c.id === categoryIdOf(it, cats));
+    const when = [it.statusBy, it.statusAt ? shortDate(it.statusAt) : ''].filter(Boolean).join(' ');
+    meta = [cats.length ? (cat ? cat.name : OTHER_NAME) : '', when].filter(Boolean).join(' ・ ');
+  }
   body.append(el('div', 't', it.title), el('div', 'm', meta));
   body.setAttribute('aria-label', it.title + 'を編集。' + meta);
   body.addEventListener('click', () => openItemEditor(it));
@@ -599,7 +620,15 @@ function itemRow(it) {
   x.setAttribute('aria-label', it.title + 'を削除');
   x.addEventListener('click', () => removeItem(it));
 
-  row.append(chkBtn, body, x);
+  row.append(chkBtn, body);
+  if (status) {
+    row.appendChild(statusButton('戻す', it.title + 'をまだの状態に戻す', () => store.setStatus(it.id, null)));
+  } else if (!it.done) {
+    STATUSES.forEach((s) => {
+      row.appendChild(statusButton(s.button, it.title + 'を' + s.action + 'にする', () => store.setStatus(it.id, s.id)));
+    });
+  }
+  row.appendChild(x);
   return row;
 }
 
@@ -644,8 +673,9 @@ function renderItems() {
   const done = items.filter((i) => i.done)
     .sort((a, b) => (b.doneOrder ?? b.checkedAt ?? 0) - (a.doneOrder ?? a.checkedAt ?? 0));
 
+  const plain = todo.filter((i) => !statusOf(i));
   if (sorting) {
-    renderSorting(box, todo, cats);
+    renderSorting(box, plain, cats);
     box.scrollTop = scroll;
     return;
   }
@@ -653,13 +683,22 @@ function renderItems() {
     box.appendChild(el('div', 'empty', '項目はまだありません。下の入力欄から追加できます。'));
     return;
   }
-  groupByCategory(todo, cats).forEach((g) => {
+  groupByCategory(plain, cats).forEach((g) => {
     if (g.name) {
       const h = el('div', 'cat');
       h.append(el('span', '', g.name), el('span', '', String(g.entries.length)));
       box.appendChild(h);
     }
     g.entries.forEach((it) => box.appendChild(itemRow(it)));
+  });
+
+  STATUSES.forEach((s) => {
+    const list = todo.filter((i) => statusOf(i) === s.id).sort((a, b) => (a.statusAt || 0) - (b.statusAt || 0));
+    if (!list.length) return;
+    const h = el('div', 'st-head ' + s.id);
+    h.append(el('span', '', s.head), el('span', '', String(list.length)));
+    box.appendChild(h);
+    list.forEach((it) => box.appendChild(itemRow(it, cats)));
   });
 
   if (done.length) {

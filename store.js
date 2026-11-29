@@ -230,6 +230,17 @@ export async function toggleItem(itemId) {
     checkedBy: done ? (getUser() || '') : null,
     checkedAt: done ? Date.now() : null,
     doneOrder: null,
+    status: null, // チェックしたら（外しても）カート・注文の印は消す
+    statusBy: null,
+    statusAt: null,
+  }));
+}
+// status: 'cart'（カートに入れた）| 'order'（注文した）| null（まだ）
+export async function setStatus(itemId, status) {
+  send(updateDoc(ref('items', itemId), {
+    status,
+    statusBy: status ? (getUser() || '') : null,
+    statusAt: status ? Date.now() : null,
   }));
 }
 export async function updateItem(itemId, patch) {

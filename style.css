@@ -103,6 +103,24 @@ input { font: inherit; color: inherit; }
 .sec { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; min-height: 44px; font-size: 13px; color: var(--sub); font-weight: 700; }
 .clear { min-height: 44px; padding: 0 12px; border-radius: 8px; color: var(--danger); border: 1px solid var(--danger); font-size: 13px; font-weight: 700; }
 
+/* カートに入れた・注文した */
+:root { --cart: #8a5200; --cartbg: #f6ead3; --order: #1f5f99; --orderbg: #e2ecf6; }
+@media (prefers-color-scheme: dark) {
+  :root { --cart: #f0b866; --cartbg: #3a2e18; --order: #8cc2f2; --orderbg: #1b2d40; }
+}
+.st-btn {
+  flex: none; min-width: 52px; height: 44px; padding: 0 6px; border-radius: 10px;
+  border: 1px solid var(--line); font-size: 13px; font-weight: 700; color: var(--sub);
+}
+.st-head {
+  display: flex; justify-content: space-between; gap: 8px; margin-top: 14px; padding: 8px 10px;
+  border-left: 4px solid; font-size: 13px; font-weight: 700;
+}
+.st-head.cart { color: var(--cart); background: var(--cartbg); }
+.st-head.order { color: var(--order); background: var(--orderbg); }
+.is-cart .m { color: var(--cart); font-weight: 700; }
+.is-order .m { color: var(--order); font-weight: 700; }
+
 /* お知らせ（入力欄のすぐ上に重ねる） */
 .toast-anchor { position: relative; flex: none; }
 .toast {
